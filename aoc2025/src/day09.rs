@@ -212,6 +212,9 @@ pub fn solve(path: &str) {
             for y in y0..=y1 {
                 for x in x0..=x1 {
                     allow &= allowed[(y, x)];
+                    if !allow {
+                        break;
+                    }
                     ar += area[(y, x)];
                 }
             }

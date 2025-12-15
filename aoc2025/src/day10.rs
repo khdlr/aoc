@@ -1,13 +1,13 @@
 use indicatif::ProgressIterator;
-use rayon::iter::{IntoParallelIterator, ParallelIterator};
-use std::{fs::read_to_string, i32, str::FromStr};
+use itertools::Itertools;
+// use rayon::iter::{IntoParallelIterator, ParallelIterator};
+use std::{collections::BTreeSet, fs::read_to_string, str::FromStr, usize};
 
 use regex::Regex;
 
 struct Machine {
     target_state: u16,
     buttons: Vec<u16>,
-    joltages: Vec<i32>,
 }
 
 fn check_recursive(current_state: u16, to_check: &[u16], pressed_already: u32) -> Option<u32> {
@@ -45,7 +45,6 @@ impl FromStr for Machine {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let mut target_state = 0;
         let mut buttons = vec![];
-        let mut joltages = vec![];
 
         let re_lights = Regex::new(r"\[([\.#]+)\]").unwrap();
         for light in re_lights.captures_iter(s) {
@@ -70,7 +69,6 @@ impl FromStr for Machine {
         Ok(Self {
             target_state,
             buttons,
-            joltages,
         })
     }
 }
@@ -114,6 +112,16 @@ impl FromStr for MachineV2 {
     }
 }
 
+fn fmt_presses(arg: &Vec<Option<usize>>) -> String {
+    arg.iter()
+        .map(|&i| match i {
+            Some(c) => format!("{c}"),
+            None => String::from("?"),
+        })
+        .intersperse(String::from(" "))
+        .collect()
+}
+
 impl MachineV2 {
     fn new(joltages: Vec<usize>, btn2row: Vec<Vec<usize>>) -> Self {
         let mut row2btn = vec![vec![]; joltages.len()];
@@ -130,162 +138,117 @@ impl MachineV2 {
         }
     }
 
-    /*
     fn solve_v2(&self) -> Option<usize> {
-        let solution = self.solve_recurse(&self.joltages, &vec![None; self.btn2row.len()]);
+        let solution = self.solve_recurse(&self.joltages, &vec![None; self.btn2row.len()], 0);
 
-        if let Some(counts) = solution {
+        if let Some((cost, buttons)) = solution {
             // TODO: Test where it goes wrong!
-            let mut jolt = vec![0, self.joltages.len()];
-            for (btn, count) in counts.iter().enumerate() {
-                for row in self.btn2row[btn] {
+            let mut jolt = vec![0; self.joltages.len()];
+            for (btn, count) in buttons.iter().enumerate() {
+                for &row in &self.btn2row[btn] {
                     jolt[row] += *count;
                 }
             }
-        };
-
-        Some(solution.iter().sum())
+            if jolt != self.joltages {
+                println!("(Non-)Solution: {buttons:?}");
+                println!("{jolt:?} vs {:?}", self.joltages);
+            }
+            Some(cost)
+        } else {
+            None
+        }
     }
 
     fn solve_recurse(
         &self,
         target: &Vec<usize>,
         presses: &Vec<Option<usize>>,
-    ) -> Option<Vec<usize>> {
+        depth: usize,
+    ) -> Option<(usize, Vec<usize>)> {
+        // let prefix = "| ".repeat(depth);
+        //k println!("{prefix}Recursing with {} --> tgt = {target:?}", fmt_presses(presses));
         if target.iter().all(|&n| n == 0) {
-            return Some(presses.iter().map(|opt| opt.unwrap_or(0)).collect());
+            let cost = presses.iter().filter_map(|x| *x).sum::<usize>();
+            let btns = presses.iter().map(|opt| opt.unwrap_or(0)).collect();
+            //k println!("{prefix}Solved! With {cost} presses ({target:?})");
+            return Some((cost, btns));
         }
 
-        let mut best_row = 1000;
-        let mut best_heuristic = 100;
+        let mut min_heuristic = i64::MAX;
+        let mut min_rows = BTreeSet::new();
 
         for (row, btns) in self.row2btn.iter().enumerate() {
-            let num_btns = btns.iter().filter(|&&btn| presses[btn] == None).count();
-            if num_btns == 0 {
+            let btns: Vec<_> = btns.iter().filter(|&&btn| presses[btn] == None).collect();
+            if btns.len() == 0 {
                 continue;
             }
-            let tgt = target[row];
-            // let heuristic: usize = ((tgt - num_btns + 1)..=tgt).product();
-            let heuristic = num_btns;
-            if heuristic < best_heuristic {
-                best_heuristic = heuristic;
-                best_row = row;
+
+            let tgt = target[row] as i64;
+            let heuristic: i64 = if btns.len() == 1 {
+                1
+            } else {
+                ((tgt - btns.len() as i64 + 1)..=tgt)
+                    .map(|x| x.max(1))
+                    .product()
+            };
+            if heuristic < min_heuristic {
+                min_rows = BTreeSet::from([(heuristic, target[row], row, btns)]);
+                min_heuristic = heuristic;
             }
         }
-        if best_row == 1000 {
+
+        let Some((_, max_presses, best_row, possible_btns)) = min_rows.pop_first() else {
             return None;
-        }
+        };
 
-        // Prefer buttons with many wires (they fill up joltage faster!)
-        let btn = *self.row2btn[best_row]
-            .iter()
-            .filter(|b| presses[**b] == None)
-            .max_by_key(|&&btn| self.btn2row[btn].len())
-            .expect("No button in row for some reason!");
-
-        let max_presses = target[best_row];
-        if best_heuristic == 1 {
+        //k println!("{prefix} possible btns: {possible_btns:?}");
+        if possible_btns.len() == 1 {
+            let btn = *possible_btns[0];
             // Single button determines row, yay!
             let mut next_target = target.clone();
             let mut next_presses = presses.clone();
 
             for &row in &self.btn2row[btn] {
                 if next_target[row] < max_presses {
+                    //k println!("{prefix}Giving up (unsatisfiable)");
                     return None;
                 }
                 next_target[row] -= max_presses;
             }
             next_presses[btn] = Some(max_presses);
 
-            return self.solve_recurse(&next_target, &next_presses);
+            //k println!("{prefix}Forced Step: Pressing {btn} {max_presses} times");
+            return self.solve_recurse(&next_target, &next_presses, depth + 1);
         } else {
-            let mut best_score: Option<usize> = None;
+            // Prefer buttons with many wires (they fill up joltage faster!)
+            let btn = *self.row2btn[best_row]
+                .iter()
+                .filter(|b| presses[**b] == None)
+                .max_by_key(|&&btn| self.btn2row[btn].len())
+                .expect("No button in row for some reason!");
+
+            //k println!("{prefix} best_row = {best_row}, max_presses = {max_presses}");
+
             // Save some allocations by re-using these...
             let mut next_target = target.clone();
             let mut next_presses = presses.clone();
-            for n in 0..=max_presses {
-                next_presses[btn] = Some(n);
-                for &row in &self.btn2row[btn] {
-                    if target[row] < n {
-                        break;
+
+            (0..=max_presses)
+                .filter_map(|n| {
+                    next_presses[btn] = Some(n);
+                    for &row in &self.btn2row[btn] {
+                        if target[row] < n {
+                            break;
+                        }
+                        next_target[row] = target[row] - n;
                     }
-                    next_target[row] = target[row] - n;
-                }
 
-                let recurse = self.solve_recurse(&next_target, &next_presses);
-                best_score = match (best_score, recurse) {
-                    (Some(a), Some(b)) => Some(a.min(b)),
-                    (Some(a), None) => Some(a),
-                    (None, Some(b)) => Some(b),
-                    (None, None) => None,
-                };
-            }
-            return best_score;
-        }
-    }
-    */
-
-    /*
-    fn with_button_pressed(&self, idx: usize, count: i32) -> MachineV2 {
-        let mut joltages = self.joltages.clone();
-        let mut buttons = self.buttons.clone();
-
-        for i in 0..joltages.len() {
-            joltages[i] -= count * buttons[idx][i];
-        }
-        buttons.remove(idx);
-        return Self { joltages, buttons };
-    }
-    */
-
-    /*
-    fn solve(&self) -> Option<i32> {
-        if self.joltages.iter().all(|&c| c == 0) {
-            return Some(0);
-        }
-        if self.buttons.len() == 0 {
-            return None;
-        }
-
-        // Isolate the row with the fewest buttons
-        let mut best_row = 0;
-        let mut best_rowcount = 100;
-        let mut best_active = Vec::new();
-        for row in 0..self.buttons[0].len() {
-            let mut rowcount = 0;
-            let mut active = Vec::new();
-            for (col, btn) in self.buttons.iter().enumerate() {
-                if btn[row] > 0 {
-                    rowcount += 1;
-                    active.push(col);
-                }
-            }
-            if rowcount > 0 && rowcount < best_rowcount {
-                best_rowcount = rowcount;
-                best_row = row;
-                best_active = active;
-            }
-        }
-
-        let button = best_active[0];
-        if best_rowcount == 1 {
-            // We have no choice but to press `button` joltages[best_row] times!
-            return self
-                .with_button_pressed(button, self.joltages[best_row])
-                .solve()
-                .map(|cost| cost + self.joltages[best_row]);
-        } else {
-            return (0..=self.joltages[best_row])
-                .into_par_iter()
-                .filter_map(|count| {
-                    self.with_button_pressed(button, count)
-                        .solve()
-                        .map(|res| res + count)
+                    //k println!("{prefix}Brute-Force Step: Pressing {btn} {n} times {next_target:?}");
+                    self.solve_recurse(&next_target, &next_presses, depth + 1)
                 })
-                .min();
+                .min()
         }
     }
-    */
 }
 
 pub fn solve(path: &str) {
@@ -311,15 +274,13 @@ pub fn solve(path: &str) {
         .expect("Couldn't parse machines!");
 
     let mut total_cost = 0;
-    /*
-        for machine in machines.iter().progress() {
-            if let Some(cost) = machine.solve_v2() {
-                total_cost += cost
-            } else {
-                println!("Unsolvable:");
-                println!("{machine:?}");
-            }
+    for machine in machines.iter().progress() {
+        if let Some(cost) = machine.solve_v2() {
+            total_cost += cost
+        } else {
+            println!("Unsolvable:");
+            println!("{machine:?}");
         }
-        println!("Part 2: {total_cost}");
-    */
+    }
+    println!("Part 2: {total_cost}");
 }
