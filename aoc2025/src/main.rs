@@ -47,6 +47,7 @@ fn main() {
             9 => day09::solve(&input),
             10 => day10::solve(&input),
             11 => day11::solve(&input),
+            12 => day12::solve(&input),
             _ => {}
         }
     }

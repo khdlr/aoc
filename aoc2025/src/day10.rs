@@ -112,16 +112,6 @@ impl FromStr for MachineV2 {
     }
 }
 
-fn fmt_presses(arg: &Vec<Option<usize>>) -> String {
-    arg.iter()
-        .map(|&i| match i {
-            Some(c) => format!("{c}"),
-            None => String::from("?"),
-        })
-        .intersperse(String::from(" "))
-        .collect()
-}
-
 impl MachineV2 {
     fn new(joltages: Vec<usize>, btn2row: Vec<Vec<usize>>) -> Self {
         let mut row2btn = vec![vec![]; joltages.len()];
