@@ -25,13 +25,6 @@ pub fn solve(path: &str) -> Result<()> {
         }
     }
 
-    // Find a random corner
-    let corner = neighbors
-        .iter()
-        .filter_map(|(a, b)| (b.len() == 2).then_some(*a))
-        .next()
-        .expect("Grid has no corners!");
-
     let size = neighbors.len().isqrt() as i32;
     let mut pos: BTreeMap<i32, (i32, i32)> = BTreeMap::new();
     let mut grid = Grid::filled(-1, size, size);
@@ -87,8 +80,14 @@ pub fn solve(path: &str) -> Result<()> {
     //
     // Did it by hand... :)
 
-    let (it, jt) = pos[&2026];
-    println!("{},{}", 60 - it, 66 - jt);
+    println!("{i1},{j1} --> {u1},{v1}");
+    println!("{i2},{j2} --> {u2},{v2}");
+    println!("{i3},{j3} --> {u3},{v3}");
+
+    if pos.contains_key(&2026) {
+        let (it, jt) = pos[&2026];
+        println!("{},{}", 60 - it, 66 - jt);
+    }
 
     Ok(())
 }
