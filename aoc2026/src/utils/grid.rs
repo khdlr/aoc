@@ -145,6 +145,18 @@ where
         }
     }
 
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.grid.iter_mut().flatten()
+    }
+
+    pub fn iter_mut_with_pos(&mut self) -> impl Iterator<Item = ((i32, i32), &mut T)> {
+        self.grid.iter_mut().enumerate().flat_map(|(y, row)| {
+            row.iter_mut()
+                .enumerate()
+                .map(move |(x, value)| ((y as i32, x as i32), value))
+        })
+    }
+
     pub fn map<U>(&self, mut fun: impl FnMut(&T) -> U) -> Grid<U>
     where
         U: Clone,
@@ -175,7 +187,7 @@ where
         Grid::<T> { grid: expanded_v }
     }
 
-    pub fn map_with_neighbors<U>(&self, mut fun: impl FnMut(&T, Vec<T>) -> U) -> Grid<U>
+    pub fn map_with_neighbors<U>(&self, mut fun: impl FnMut(&T, Vec<Option<T>>) -> U) -> Grid<U>
     where
         U: Clone,
     {
@@ -189,10 +201,11 @@ where
                     .enumerate()
                     .map(|(x, el)| -> U {
                         let x = x as i32;
-                        let neighbors: Vec<T> = [(y - 1, x), (y, x - 1), (y, x + 1), (y + 1, x)]
-                            .iter()
-                            .filter_map(|(y, x)| self.get((*y as i32, *x as i32)))
-                            .collect();
+                        let neighbors: Vec<Option<T>> =
+                            [(y - 1, x), (y, x - 1), (y, x + 1), (y + 1, x)]
+                                .iter()
+                                .map(|(y, x)| self.get((*y as i32, *x as i32)))
+                                .collect();
                         fun(el, neighbors)
                     })
                     .collect::<Vec<U>>()
@@ -201,7 +214,10 @@ where
         Grid::<U> { grid }
     }
 
-    pub fn map_with_eight_neighbors<U>(&self, mut fun: impl FnMut(&T, Vec<T>) -> U) -> Grid<U>
+    pub fn map_with_eight_neighbors<U>(
+        &self,
+        mut fun: impl FnMut(&T, Vec<Option<T>>) -> U,
+    ) -> Grid<U>
     where
         U: Clone,
     {
@@ -215,7 +231,7 @@ where
                     .enumerate()
                     .map(|(x, el)| -> U {
                         let x = x as i32;
-                        let neighbors: Vec<T> = [
+                        let neighbors: Vec<Option<T>> = [
                             (y - 1, x - 1),
                             (y - 1, x),
                             (y - 1, x + 1),
@@ -226,7 +242,7 @@ where
                             (y + 1, x + 1),
                         ]
                         .iter()
-                        .filter_map(|(y, x)| self.get((*y as i32, *x as i32)))
+                        .map(|(y, x)| self.get((*y as i32, *x as i32)))
                         .collect();
                         fun(el, neighbors)
                     })
@@ -236,7 +252,7 @@ where
         Grid::<U> { grid }
     }
 
-    pub fn update_with_neighbors(&mut self, mut fun: impl FnMut(&T, Vec<T>) -> T) {
+    pub fn update_with_neighbors(&mut self, mut fun: impl FnMut(&T, Vec<Option<T>>) -> T) {
         self.grid = self
             .grid
             .iter()
@@ -247,10 +263,11 @@ where
                     .enumerate()
                     .map(|(x, el)| {
                         let x = x as i32;
-                        let neighbors: Vec<T> = [(y - 1, x), (y, x - 1), (y, x + 1), (y + 1, x)]
-                            .iter()
-                            .filter_map(|(y, x)| self.get((*y as i32, *x as i32)))
-                            .collect();
+                        let neighbors: Vec<Option<T>> =
+                            [(y - 1, x), (y, x - 1), (y, x + 1), (y + 1, x)]
+                                .iter()
+                                .map(|(y, x)| self.get((*y as i32, *x as i32)))
+                                .collect();
                         fun(el, neighbors)
                     })
                     .collect::<Vec<T>>()

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use std::{collections::BTreeSet, fs::read_to_string};
+use std::fs::read_to_string;
 
 fn legal_recurrence(code: &str, len: usize) -> bool {
     let chrs: Vec<char> = code.chars().collect();
