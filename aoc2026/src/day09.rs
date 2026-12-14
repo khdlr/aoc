@@ -6,7 +6,7 @@ use std::{
     fs::read_to_string,
 };
 
-fn flood_fill(grid: &Grid<char>, seed_i: i32, seed_j: i32) -> BTreeSet<(i32, i32)> {
+pub fn flood_fill(grid: &Grid<char>, seed_i: i32, seed_j: i32) -> BTreeSet<(i32, i32)> {
     let mut open = BTreeSet::from([(seed_i, seed_j)]);
     let mut included = open.clone();
     while let Some((ci, cj)) = open.pop_first() {
@@ -77,38 +77,6 @@ fn possible_placements<'a>(
     //     (_, _, _, 'W') => vec!['-', 'F', 'L'],
     //     (_, _, _, _) => vec!['-', '|', 'F', 'L', '7', 'J'],
     // };
-}
-
-fn single_loop(grid: &Grid<char>) -> bool {
-    // grid.print_map(viz);
-    let mut visited = grid.map(|&c| c == '#');
-    let first_wire = grid
-        .iter()
-        .with_pos()
-        .filter_map(|(p, c)| (*c != '#').then_some(p))
-        .next()
-        .expect("No wire on board!");
-    let mut open = BTreeSet::from([first_wire]);
-
-    while let Some((i, j)) = open.pop_first() {
-        let check = match grid[(i, j)] {
-            '|' => [(i - 1, j), (i + 1, j)],
-            '-' => [(i, j - 1), (i, j + 1)],
-            'L' => [(i - 1, j), (i, j + 1)],
-            'J' => [(i - 1, j), (i, j - 1)],
-            '7' => [(i + 1, j), (i, j - 1)],
-            'F' => [(i + 1, j), (i, j + 1)],
-            c => panic!("Cannot check for {c} ({i},{j})"),
-        };
-        for pos in check {
-            if !visited[pos] {
-                open.insert(pos);
-                visited[pos] = true;
-            }
-        }
-    }
-
-    visited.iter().all(|c| *c)
 }
 
 fn has_trivial_local_loops(
@@ -214,37 +182,6 @@ fn local_dfs(
     }
 }
 
-fn dfs(
-    grid: &mut Grid<char>,
-    area: &BTreeSet<(i32, i32)>,
-    orient_map: &BTreeMap<String, Vec<char>>,
-) -> Option<Vec<(i32, i32, char)>> {
-    let mut area = area.clone();
-    if let Some((i, j)) = area.pop_first() {
-        let nodes = possible_placements(&grid, i, j, orient_map);
-        for &node in nodes {
-            if (i, j) == (0, 4) {
-                println!("Trying {node} at {i},{j}");
-            }
-            grid[(i, j)] = node;
-            if let Some(mut solution) = dfs(grid, &area, orient_map) {
-                solution.push((i, j, node));
-                return Some(solution);
-            }
-        }
-        grid[(i, j)] = '.';
-        return None;
-    } else {
-        if single_loop(&grid) {
-            return Some(vec![]);
-        } else {
-            return None;
-        }
-    }
-
-    None
-}
-
 fn score(grid: &Grid<char>) -> i64 {
     grid.iter()
         .with_pos()
@@ -338,8 +275,6 @@ pub fn solve(path: &str) -> Result<()> {
             .into_iter()
             .filter(|component| {
                 let local_solutions = local_dfs(&mut grid, &component, &orient_map);
-                let local_solutions_len = local_solutions.len();
-
                 let loop_free_solutions = local_solutions
                     .into_iter()
                     .filter(|sol| {
